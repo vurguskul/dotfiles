@@ -249,10 +249,14 @@ fi
 # tpm only loads plugins that are already on disk; cloning tpm alone leaves
 # tmux-resurrect & co. missing and silently inactive.
 echo "Installing tmux plugins..."
-~/.tmux/plugins/tpm/bin/install_plugins
-if tmux has-session 2>/dev/null; then
-    echo "Reloading tmux config in the running server..."
-    tmux source-file ~/.tmux.conf
+if ! command -v tmux >/dev/null 2>&1; then
+    echo "tmux not found, skipping. Install tmux and run ~/.tmux/plugins/tpm/bin/install_plugins."
+else
+    ~/.tmux/plugins/tpm/bin/install_plugins
+    if tmux has-session 2>/dev/null; then
+        echo "Reloading tmux config in the running server..."
+        tmux source-file ~/.tmux.conf
+    fi
 fi
 
 if command -v zsh >/dev/null 2>&1; then
