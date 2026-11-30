@@ -255,7 +255,19 @@ if tmux has-session 2>/dev/null; then
     tmux source-file ~/.tmux.conf
 fi
 
-if command -v zsh >/dev/null 2>&1 && [ "$SHELL" != "$(command -v zsh)" ]; then
-    echo "Setting zsh as the default shell..."
-    chsh -s "$(command -v zsh)"
+if command -v zsh >/dev/null 2>&1; then
+    ZSH_PATH=$(command -v zsh)
+    # chsh only takes a shell listed in /etc/shells. Where /bin and /usr/sbin
+    # are links to /usr/bin (Alpine, postmarketOS), PATH order can find zsh
+    # as /usr/sbin/zsh while /etc/shells lists /bin/zsh: use the listed name.
+    for s in $(grep '^/.*/zsh$' /etc/shells 2>/dev/null); do
+        if [ "$s" -ef "$ZSH_PATH" ]; then
+            ZSH_PATH=$s
+            break
+        fi
+    done
+    if ! [ "$SHELL" -ef "$ZSH_PATH" ]; then
+        echo "Setting zsh as the default shell..."
+        chsh -s "$ZSH_PATH"
+    fi
 fi
