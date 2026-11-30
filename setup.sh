@@ -163,6 +163,13 @@ else
 fi
 
 echo "Installing oh-my-zsh..."
+# When the installer fails (no zsh yet), the links below still create
+# ~/.oh-my-zsh/custom/themes. That folder would then pass for an installed
+# oh-my-zsh on the next run, and the installer refuses to install into it.
+if [ -d "$HOME/.oh-my-zsh" ] && [ ! -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]; then
+    echo "Incomplete ~/.oh-my-zsh was found. Moving to .oh-my-zsh_bak ...!"
+    mv "$HOME/.oh-my-zsh" "$HOME/.oh-my-zsh_bak"
+fi
 if [ ! -d $HOME/.oh-my-zsh ]; then
     RUNZSH=no CHSH=no KEEP_ZSHRC=yes \
         sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"

@@ -51,7 +51,9 @@ cd ~/dotfiles
    no desktop session file in `/usr/share/wayland-sessions` or
    `/usr/share/xsessions`; its config and themes are still linked.
 9. Install [oh-my-zsh](https://github.com/ohmyzsh/ohmyzsh) into `~/.oh-my-zsh` (unattended;
-   keeps our `zshrc`, does not `chsh` or launch a shell).
+   keeps our `zshrc`, does not `chsh` or launch a shell). A `~/.oh-my-zsh` left
+   incomplete by an earlier run (no `oh-my-zsh.sh` in it) is moved aside to
+   `~/.oh-my-zsh_bak` first, since the installer refuses an existing folder.
 10. Symlink `tmux.conf` → `~/.tmux.conf`, `vimrc` → `~/.vimrc`, `zshrc` → `~/.zshrc`,
     `clipboard-copy` → `~/.local/bin/clipboard-copy`, `tmux-claude-session` →
     `~/.local/bin/tmux-claude-session`, `tmux-resurrect-restore` →
