@@ -25,6 +25,8 @@ if ! command -v zsh >/dev/null 2>&1; then
         sudo apt-get update && sudo apt-get install -y zsh
     elif command -v dnf >/dev/null 2>&1; then
         sudo dnf install -y zsh
+    elif command -v apk >/dev/null 2>&1; then
+        sudo apk add zsh
     elif command -v brew >/dev/null 2>&1; then
         brew install zsh
     else
@@ -41,6 +43,8 @@ elif command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update && sudo apt-get install -y zsh-autosuggestions zsh-syntax-highlighting
 elif command -v dnf >/dev/null 2>&1; then
     sudo dnf install -y zsh-autosuggestions zsh-syntax-highlighting
+elif command -v apk >/dev/null 2>&1; then
+    sudo apk add zsh-autosuggestions zsh-syntax-highlighting
 elif command -v brew >/dev/null 2>&1; then
     brew install zsh-autosuggestions zsh-syntax-highlighting
 else
@@ -52,6 +56,8 @@ fi
 echo "Installing zsh-completions (optional)..."
 if command -v pacman >/dev/null 2>&1; then
     sudo pacman -S --needed --noconfirm zsh-completions || echo "zsh-completions unavailable, skipping."
+elif command -v apk >/dev/null 2>&1; then
+    sudo apk add zsh-completions || echo "zsh-completions unavailable, skipping."
 elif command -v brew >/dev/null 2>&1; then
     brew install zsh-completions || echo "zsh-completions unavailable, skipping."
 else
@@ -75,6 +81,8 @@ elif command -v apt-get >/dev/null 2>&1; then
     fi
 elif command -v dnf >/dev/null 2>&1; then
     sudo dnf install -y fzf fd-find
+elif command -v apk >/dev/null 2>&1; then
+    sudo apk add fzf fd
 elif command -v brew >/dev/null 2>&1; then
     brew install fzf fd
 else
@@ -101,6 +109,8 @@ if ! command -v tmux >/dev/null 2>&1; then
         sudo apt-get update && sudo apt-get install -y tmux
     elif command -v dnf >/dev/null 2>&1; then
         sudo dnf install -y tmux
+    elif command -v apk >/dev/null 2>&1; then
+        sudo apk add tmux
     elif command -v brew >/dev/null 2>&1; then
         brew install tmux
     else
@@ -117,6 +127,8 @@ elif command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update && sudo apt-get install -y wl-clipboard xclip
 elif command -v dnf >/dev/null 2>&1; then
     sudo dnf install -y wl-clipboard xclip
+elif command -v apk >/dev/null 2>&1; then
+    sudo apk add wl-clipboard xclip
 elif command -v pbcopy >/dev/null 2>&1; then
     echo "macOS pbcopy is built in, nothing to install."
 else

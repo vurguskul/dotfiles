@@ -31,10 +31,10 @@ cd ~/dotfiles
 
 1. Move any existing `~/.tmux.conf` / `~/.vimrc` / `~/.zshrc` /
    `~/.config/gtk-4.0/gtk.css` / `~/.config/ghostty/config.ghostty` aside to `*_bak`.
-2. Install `zsh` via the detected package manager (`pacman`/`apt`/`dnf`/`brew`) if missing.
+2. Install `zsh` via the detected package manager (`pacman`/`apt`/`dnf`/`apk`/`brew`) if missing.
 3. Install `zsh-autosuggestions` and `zsh-syntax-highlighting` via the same package
    manager.
-4. Install `zsh-completions` where it is packaged (Arch, Homebrew). Optional — a
+4. Install `zsh-completions` where it is packaged (Arch, Alpine, Homebrew). Optional — a
    platform without it is logged and skipped rather than failing the run.
 5. Install `fzf` and `fd`, which the `fzf` oh-my-zsh plugin needs — without `fzf`
    present, oh-my-zsh fails to start with "Cannot find fzf installation directory."
