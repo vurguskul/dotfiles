@@ -43,18 +43,20 @@ cd ~/dotfiles
 6. On Arch, install `pkgfile` and populate its file database (and enable
    `pkgfile-update.timer`), which the `command-not-found` plugin needs; without a
    populated cache that plugin loads and silently does nothing.
-7. Install `wl-clipboard` and `xclip` so tmux copies reach the system clipboard
+7. Install `vim` and `tmux` if missing (Alpine and postmarketOS ship only
+   busybox `vi`).
+8. Install `wl-clipboard` and `xclip` so tmux copies reach the system clipboard
    (on macOS the built-in `pbcopy` is used instead).
-8. Install [Ghostty](https://ghostty.org) if missing: `pacman` on Arch, the
+9. Install [Ghostty](https://ghostty.org) if missing: `pacman` on Arch, the
    Homebrew cask on macOS, the snap elsewhere (Debian/Ubuntu and Fedora only
    have it in third-party repos). Skipped on headless machines, i.e. Linux with
    no desktop session file in `/usr/share/wayland-sessions` or
    `/usr/share/xsessions`; its config and themes are still linked.
-9. Install [oh-my-zsh](https://github.com/ohmyzsh/ohmyzsh) into `~/.oh-my-zsh` (unattended;
-   keeps our `zshrc`, does not `chsh` or launch a shell). A `~/.oh-my-zsh` left
-   incomplete by an earlier run (no `oh-my-zsh.sh` in it) is moved aside to
-   `~/.oh-my-zsh_bak` first, since the installer refuses an existing folder.
-10. Symlink `tmux.conf` → `~/.tmux.conf`, `vimrc` → `~/.vimrc`, `zshrc` → `~/.zshrc`,
+10. Install [oh-my-zsh](https://github.com/ohmyzsh/ohmyzsh) into `~/.oh-my-zsh` (unattended;
+    keeps our `zshrc`, does not `chsh` or launch a shell). A `~/.oh-my-zsh` left
+    incomplete by an earlier run (no `oh-my-zsh.sh` in it) is moved aside to
+    `~/.oh-my-zsh_bak` first, since the installer refuses an existing folder.
+11. Symlink `tmux.conf` → `~/.tmux.conf`, `vimrc` → `~/.vimrc`, `zshrc` → `~/.zshrc`,
     `clipboard-copy` → `~/.local/bin/clipboard-copy`, `tmux-claude-session` →
     `~/.local/bin/tmux-claude-session`, `tmux-resurrect-restore` →
     `~/.local/bin/tmux-resurrect-restore`, `dotfiles.zsh-theme` →
@@ -62,15 +64,15 @@ cd ~/dotfiles
     `~/.config/gtk-4.0/gtk.css`, `ghostty.conf` →
     `~/.config/ghostty/config.ghostty`, and each file in `ghostty-themes/` into
     `~/.config/ghostty/themes/`.
-11. Set the GNOME Console font to `Monospace 12` (the `KGX_FONT` variable in
+12. Set the GNOME Console font to `Monospace 12` (the `KGX_FONT` variable in
     `setup.sh`). Console has no config file — its settings are gsettings keys.
-12. If `claude` is installed, merge a `SessionStart` hook running
+13. If `claude` is installed, merge a `SessionStart` hook running
     `tmux-claude-session record` into `~/.claude/settings.json` (needs `jq`;
     the rest of the file is left as is).
-13. Clone [Vundle](https://github.com/VundleVim/Vundle.vim) into `~/.vim/bundle/Vundle.vim`.
-14. Clone [tpm](https://github.com/tmux-plugins/tpm) into `~/.tmux/plugins/tpm` and
+14. Clone [Vundle](https://github.com/VundleVim/Vundle.vim) into `~/.vim/bundle/Vundle.vim`.
+15. Clone [tpm](https://github.com/tmux-plugins/tpm) into `~/.tmux/plugins/tpm` and
     install the tmux plugins listed in `tmux.conf`, reloading a running tmux server.
-15. Set `zsh` as the default login shell (`chsh`) if it isn't already.
+16. Set `zsh` as the default login shell (`chsh`) if it isn't already.
 
 ### Finish setup
 
