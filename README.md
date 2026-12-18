@@ -244,7 +244,7 @@ cd ~/dotfiles
   the terminfo entry on each new host (`infocmp` locally, `tic` remotely),
   remembers where it worked (`ghostty +ssh-cache` lists and clears that), and
   falls back to `TERM=xterm-256color` where it can't. Shells inside tmux aren't
-  affected, since tmux sets `TERM` to `screen-256color`.
+  affected, since tmux sets `TERM` to `tmux-256color`.
 - Same font as Console: `Monospace`, 12pt.
 - **Same colours as Console.** `ghostty-themes/console-day` and `console-night`
   carry the palette of Console's default livery, copied from
