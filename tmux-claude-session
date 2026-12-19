@@ -1,5 +1,6 @@
 #!/bin/sh
-# Lets tmux-resurrect bring every claude pane back to its own conversation.
+# Lets tmux-resurrect bring every claude and agy pane back to its own
+# conversation.
 #
 # On its own resurrect can only replay the command line it saw in `ps`, and a
 # fresh claude has no session ID there, so the best it could do was `claude
@@ -16,6 +17,13 @@
 #               every claude pane in FILE to `claude --resume <id>`, or to
 #               `claude --continue` for a claude that started before the hook
 #               existed. tmux.conf replays that with "claude->claude *".
+#               Every agy (Antigravity CLI) pane is rewritten the same way, to
+#               `agy --conversation <id>`. agy needs no hook: each running agy
+#               holds its conversation's presence/<id>.lock open, so the ID is
+#               read from /proc at save time. An agy holding several takes the
+#               one whose conversations/<id>.db changed last; one holding none
+#               gets `agy --continue` (the directory's latest conversation).
+#               tmux.conf replays it with "agy->agy *".
 
 case "$1" in
 record)
@@ -38,21 +46,57 @@ save)
     state=$2
     [ -f "$state" ] || exit 0
 
+    # The conversation an agy process has open: the presence lock it holds,
+    # the newest by its conversation database if it holds several.
+    agy_conversation() {
+        best= best_time=-1
+        for fd in /proc/"$1"/fd/*; do
+            target=$(readlink "$fd" 2>/dev/null) || continue
+            case $target in
+            */presence/*.lock) ;;
+            *) continue ;;
+            esac
+            id=${target##*/}
+            id=${id%.lock}
+            t=$(stat -c %Y "${target%/presence/*}/conversations/$id.db" 2>/dev/null) || t=0
+            if [ "$t" -gt "$best_time" ]; then
+                best=$id best_time=$t
+            fi
+        done
+        printf '%s' "$best"
+    }
+
+    # One line per pane and program: kind, session, window, pane, ID. Claude's
+    # ID is the pane option the hook set; agy's is read off the agy process
+    # that is the pane's own process or a child of it.
+    tab=$(printf '\t')
+    procs=$(ps -eo pid=,ppid=,comm=)
+    panes=$(tmux list-panes -a -F "#{session_name}$tab#{window_index}$tab#{pane_index}$tab#{pane_pid}$tab#{@claude-session}")
+    ids=$(printf '%s\n' "$panes" | while IFS=$tab read -r s w p pid claude_id; do
+        [ -n "$claude_id" ] && printf 'claude\t%s\t%s\t%s\t%s\n' "$s" "$w" "$p" "$claude_id"
+        agy_pid=$(printf '%s\n' "$procs" |
+            awk -v pp="$pid" '$3 == "agy" && ($1 == pp || $2 == pp) { print $1; exit }')
+        [ -n "$agy_pid" ] || continue
+        agy_id=$(agy_conversation "$agy_pid")
+        [ -n "$agy_id" ] && printf 'agy\t%s\t%s\t%s\t%s\n' "$s" "$w" "$p" "$agy_id"
+    done)
+
     # Pane lines are tab separated: "pane", session, window, ..., pane index
-    # in field 6, ":" + the full command in field 11. The option is read for
-    # every pane, but only panes still running claude are touched: a pane
-    # keeps @claude-session after claude exits.
-    tmux list-panes -a -F '#{session_name}	#{window_index}	#{pane_index}	#{@claude-session}' |
+    # in field 6, ":" + the full command in field 11. Only panes still running
+    # claude or agy are touched: a pane keeps @claude-session after claude
+    # exits.
+    printf '%s\n' "$ids" |
         awk -F '\t' -v OFS='\t' '
-            NR == FNR { if ($4 != "") id[$1 FS $2 FS $3] = $4; next }
+            NR == FNR { if ($5 != "") id[$1 FS $2 FS $3 FS $4] = $5; next }
             $1 == "pane" {
                 cmd = substr($11, 2)
                 sub(/ .*/, "", cmd)
                 sub(/.*\//, "", cmd)
-                if (cmd == "claude") {
-                    key = $2 FS $3 FS $6
+                key = cmd FS $2 FS $3 FS $6
+                if (cmd == "claude")
                     $11 = ":claude " (key in id ? "--resume " id[key] : "--continue")
-                }
+                else if (cmd == "agy")
+                    $11 = ":agy " (key in id ? "--conversation " id[key] : "--continue")
             }
             { print }
         ' - "$state" >"$state.tmp" && mv "$state.tmp" "$state"

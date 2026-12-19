@@ -12,7 +12,7 @@ Personal dotfiles for a terminal-centric development setup: **tmux**, **Vim**, a
 | `zshrc`         | zsh configuration, loads oh-my-zsh |
 | `dotfiles.zsh-theme` | Custom oh-my-zsh prompt theme (user@host, time, path, git branch) |
 | `clipboard-copy` | Helper tmux pipes copied text to; picks a clipboard backend and drops empty input |
-| `tmux-claude-session` | Claude Code hook + tmux-resurrect hook that bring each claude pane back to its own conversation |
+| `tmux-claude-session` | Claude Code hook + tmux-resurrect hook that bring each claude and agy pane back to its own conversation |
 | `tmux-resurrect-restore` | Runs tmux-resurrect's restore one at a time, so two overlapping restores can't split windows twice |
 | `gtk4.css`      | GTK 4 user stylesheet; hides the GNOME Console window header bar |
 | `ghostty.conf`  | Ghostty configuration; the Console setup (font, colours, no header bar) plus OSC 52 clipboard access |
@@ -117,11 +117,14 @@ cd ~/dotfiles
 - `prefix + r` reloads the config.
 - Plugins: `tmux-sensible`, `tmux-resurrect`, `tmux-continuum` (auto restore of
   sessions, panes, and shell history), `tmux-colors-solarized` (dark).
-- Restore brings back `btop` and `claude` too, each claude pane with its own
+- Restore brings back `btop`, `claude` and `agy` too, each claude pane with its own
   conversation (`claude --resume <id>`). Claude Code's `SessionStart` hook stores
   the session ID on the pane (`@claude-session`), and resurrect's post-save hook
   writes it into the saved command. A claude started before the hook was
   installed comes back with `claude --continue` instead.
+- `agy` (Antigravity CLI) panes come back the same way, as `agy --conversation
+  <id>`, with no hook: the save reads the ID from the `presence/<id>.lock` the
+  running agy holds open. An agy holding none comes back with `agy --continue`.
 - Restores (continuum's automatic one and `prefix + C-r`) run through
   `tmux-resurrect-restore`, which holds a tmux `wait-for` lock: a second restore
   started while one is running (a config reload in the server's first 10
