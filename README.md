@@ -59,7 +59,9 @@ cd ~/dotfiles
 11. Symlink `tmux.conf` → `~/.tmux.conf`, `vimrc` → `~/.vimrc`, `zshrc` → `~/.zshrc`,
     `clipboard-copy` → `~/.local/bin/clipboard-copy`, `tmux-claude-session` →
     `~/.local/bin/tmux-claude-session`, `tmux-resurrect-restore` →
-    `~/.local/bin/tmux-resurrect-restore`, `dotfiles.zsh-theme` →
+    `~/.local/bin/tmux-resurrect-restore`, `network-infrastructure/infra` →
+    `~/.local/bin/infra` (when that checkout sits beside `dotfiles` or at
+    `~/development/network-infrastructure`), `dotfiles.zsh-theme` →
     `~/.oh-my-zsh/custom/themes/dotfiles.zsh-theme`, `gtk4.css` →
     `~/.config/gtk-4.0/gtk.css`, `ghostty.conf` →
     `~/.config/ghostty/config.ghostty`, and each file in `ghostty-themes/` into
@@ -187,6 +189,9 @@ cd ~/dotfiles
   command, and scanning for untracked files is the slow half of that in a large
   repo. The theme shows a single `✗` either way.
 - `EDITOR`/`VISUAL` set to `vim`.
+- Prepends `~/.local/bin` to `PATH` (once, before oh-my-zsh loads, so plugins and
+  the shell find helpers linked there — `fd`, `clipboard-copy`, `infra`, etc.).
+- Aliases `hermes` to `infra hermes box hermes` when `infra` is on `PATH`.
 - Sources `~/.zshrc.local` for machine-specific settings if it exists.
 
 ## gtk4.css highlights

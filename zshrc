@@ -1,3 +1,10 @@
+# User-local binaries (setup.sh links helpers here). Put on PATH before
+# oh-my-zsh so plugins see tools installed there (e.g. ~/.local/bin/fd).
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+
 # Path to oh-my-zsh installation.
 export ZSH="$HOME/.oh-my-zsh"
 
@@ -67,6 +74,11 @@ setopt share_history
 # Editor
 export EDITOR="vim"
 export VISUAL="vim"
+
+# Hermes Agent runs inside its bubblewrap sandbox via `infra hermes box`.
+if command -v infra >/dev/null 2>&1; then
+    alias hermes='infra hermes box hermes'
+fi
 
 # Local overrides, not tracked in the repo
 [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"

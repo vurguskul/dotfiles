@@ -207,6 +207,15 @@ mkdir -p ~/.local/bin
 ln -sfn "$DIR/clipboard-copy" ~/.local/bin/clipboard-copy
 ln -sfn "$DIR/tmux-claude-session" ~/.local/bin/tmux-claude-session
 ln -sfn "$DIR/tmux-resurrect-restore" ~/.local/bin/tmux-resurrect-restore
+# Link `infra` from a sibling (or ~/development) network-infrastructure checkout
+# when present; infra resolves its repo root via readlink -f.
+for _infra in "$(dirname "$DIR")/network-infrastructure/infra" "$HOME/development/network-infrastructure/infra"; do
+    if [ -x "$_infra" ]; then
+        ln -sfn "$_infra" ~/.local/bin/infra
+        break
+    fi
+done
+unset _infra
 mkdir -p ~/.oh-my-zsh/custom/themes
 ln -sfn "$DIR/dotfiles.zsh-theme" ~/.oh-my-zsh/custom/themes/dotfiles.zsh-theme
 # GTK 4 reads this stylesheet once, at application start: GNOME Console has to
