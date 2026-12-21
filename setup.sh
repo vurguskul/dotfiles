@@ -205,6 +205,7 @@ ln -sfn "$DIR/vimrc" ~/.vimrc
 ln -sfn "$DIR/zshrc" ~/.zshrc
 mkdir -p ~/.local/bin
 ln -sfn "$DIR/clipboard-copy" ~/.local/bin/clipboard-copy
+ln -sfn "$DIR/tmux-agent-status" ~/.local/bin/tmux-agent-status
 ln -sfn "$DIR/tmux-claude-session" ~/.local/bin/tmux-claude-session
 ln -sfn "$DIR/tmux-resurrect-restore" ~/.local/bin/tmux-resurrect-restore
 # Link `infra` from a sibling (or ~/development) network-infrastructure checkout
@@ -244,23 +245,61 @@ if command -v gsettings >/dev/null 2>&1 &&
 fi
 
 # tmux-resurrect resumes each claude pane's own conversation only if claude
-# tells the pane which one that is (see tmux-claude-session). settings.json also
-# holds settings changed from inside claude, so merge the hook in rather than
-# link a file over it, and leave it alone if the hook is already there.
+# tells the pane which one that is (see tmux-claude-session), and
+# tmux-agent-status colours claude and agy panes/tabs by turn state. Both JSON
+# files hold other user settings/hooks, so merge our entries in idempotently
+# rather than linking a file over them.
 CLAUDE_SETTINGS=~/.claude/settings.json
 CLAUDE_HOOK="$HOME/.local/bin/tmux-claude-session record"
+AGENT_STATUS_HOOK="$HOME/.local/bin/tmux-agent-status"
 if command -v claude >/dev/null 2>&1; then
     if command -v jq >/dev/null 2>&1; then
-        echo "Installing the Claude Code hook for tmux-resurrect..."
+        echo "Installing Claude Code hooks (tmux-resurrect + pane status)..."
         mkdir -p ~/.claude
         [ -f "$CLAUDE_SETTINGS" ] || echo '{}' >"$CLAUDE_SETTINGS"
         tmp=$(mktemp "$CLAUDE_SETTINGS.XXXXXX")
-        jq --arg cmd "$CLAUDE_HOOK" '
-            if any(.hooks.SessionStart[]?.hooks[]?; .command == $cmd) then .
-            else .hooks.SessionStart += [{hooks: [{type: "command", command: $cmd}]}]
-            end' "$CLAUDE_SETTINGS" >"$tmp" && mv "$tmp" "$CLAUDE_SETTINGS" || rm -f "$tmp"
+        jq --arg rec "$CLAUDE_HOOK" --arg st "$AGENT_STATUS_HOOK" '
+            def strip_prefix($p):
+                [ (. // [])[]
+                  | .hooks = [ (.hooks // [])[] | select((.command // "" | startswith($p)) | not) ]
+                  | select((.hooks | length) > 0) ];
+            .hooks = (.hooks // {}) |
+            if any(.hooks.SessionStart[]?.hooks[]?; .command == $rec) then .
+            else .hooks.SessionStart = (.hooks.SessionStart // []) + [{hooks: [{type: "command", command: $rec}]}]
+            end |
+            .hooks.SessionStart       = ((.hooks.SessionStart       | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude start")}]}]) |
+            .hooks.UserPromptSubmit   = ((.hooks.UserPromptSubmit   | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude working")}]}]) |
+            .hooks.PreToolUse         = ((.hooks.PreToolUse         | strip_prefix($st + " ")) + [{matcher: "AskUserQuestion|ExitPlanMode", hooks: [{type: "command", command: ($st + " claude ask")}]}]) |
+            .hooks.Notification       = ((.hooks.Notification       | strip_prefix($st + " ")) + [{matcher: "permission_prompt|worker_permission_prompt|elicitation_dialog", hooks: [{type: "command", command: ($st + " claude ask")}]}]) |
+            .hooks.PostToolUse        = ((.hooks.PostToolUse        | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude working")}]}]) |
+            .hooks.PostToolUseFailure = ((.hooks.PostToolUseFailure | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude working")}]}]) |
+            .hooks.Stop               = ((.hooks.Stop               | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude done")}]}]) |
+            .hooks.StopFailure        = ((.hooks.StopFailure        | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude ask")}]}]) |
+            .hooks.SessionEnd         = ((.hooks.SessionEnd         | strip_prefix($st + " ")) + [{hooks: [{type: "command", command: ($st + " claude clear")}]}])
+        ' "$CLAUDE_SETTINGS" >"$tmp" && mv "$tmp" "$CLAUDE_SETTINGS" || rm -f "$tmp"
     else
-        echo "jq not found: add a SessionStart hook running '$CLAUDE_HOOK' to $CLAUDE_SETTINGS by hand."
+        echo "jq not found: add Claude Code hooks for '$CLAUDE_HOOK' and '$AGENT_STATUS_HOOK' to $CLAUDE_SETTINGS by hand."
+    fi
+fi
+
+AGY_HOOKS=~/.gemini/config/hooks.json
+if command -v agy >/dev/null 2>&1; then
+    if command -v jq >/dev/null 2>&1; then
+        echo "Installing Antigravity CLI hooks for tmux pane status..."
+        mkdir -p ~/.gemini/config
+        [ -f "$AGY_HOOKS" ] || echo '{}' >"$AGY_HOOKS"
+        tmp=$(mktemp "$AGY_HOOKS.XXXXXX")
+        jq --arg st "$AGENT_STATUS_HOOK" '
+            ."tmux-agent-status" = {
+                SessionStart:  [{type: "command", command: ($st + " agy clear"),   timeout: 5}],
+                PreInvocation: [{type: "command", command: ($st + " agy working"), timeout: 5}],
+                PreToolUse:    [{matcher: "ask_question", hooks: [{type: "command", command: ($st + " agy ask"),     timeout: 5}]}],
+                PostToolUse:   [{matcher: "*",            hooks: [{type: "command", command: ($st + " agy working"), timeout: 5}]}],
+                Stop:          [{type: "command", command: ($st + " agy stop"),    timeout: 5}]
+            }
+        ' "$AGY_HOOKS" >"$tmp" && mv "$tmp" "$AGY_HOOKS" || rm -f "$tmp"
+    else
+        echo "jq not found: add Antigravity CLI hooks for '$AGENT_STATUS_HOOK' to $AGY_HOOKS by hand."
     fi
 fi
 

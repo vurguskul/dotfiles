@@ -12,6 +12,7 @@ Personal dotfiles for a terminal-centric development setup: **tmux**, **Vim**, a
 | `zshrc`         | zsh configuration, loads oh-my-zsh |
 | `dotfiles.zsh-theme` | Custom oh-my-zsh prompt theme (user@host, time, path, git branch) |
 | `clipboard-copy` | Helper tmux pipes copied text to; picks a clipboard backend and drops empty input |
+| `tmux-agent-status` | Claude Code + Antigravity CLI (`agy`) lifecycle hook that tracks each pane's turn state (`working`, `done`, `ask`) for tmux pane-border and tab colours |
 | `tmux-claude-session` | Claude Code hook + tmux-resurrect hook that bring each claude and agy pane back to its own conversation |
 | `tmux-resurrect-restore` | Runs tmux-resurrect's restore one at a time, so two overlapping restores can't split windows twice |
 | `gtk4.css`      | GTK 4 user stylesheet; hides the GNOME Console window header bar |
@@ -57,7 +58,8 @@ cd ~/dotfiles
     incomplete by an earlier run (no `oh-my-zsh.sh` in it) is moved aside to
     `~/.oh-my-zsh_bak` first, since the installer refuses an existing folder.
 11. Symlink `tmux.conf` → `~/.tmux.conf`, `vimrc` → `~/.vimrc`, `zshrc` → `~/.zshrc`,
-    `clipboard-copy` → `~/.local/bin/clipboard-copy`, `tmux-claude-session` →
+    `clipboard-copy` → `~/.local/bin/clipboard-copy`, `tmux-agent-status` →
+    `~/.local/bin/tmux-agent-status`, `tmux-claude-session` →
     `~/.local/bin/tmux-claude-session`, `tmux-resurrect-restore` →
     `~/.local/bin/tmux-resurrect-restore`, `network-infrastructure/infra` →
     `~/.local/bin/infra` (when that checkout sits beside `dotfiles` or at
@@ -68,9 +70,11 @@ cd ~/dotfiles
     `~/.config/ghostty/themes/`.
 12. Set the GNOME Console font to `Monospace 12` (the `KGX_FONT` variable in
     `setup.sh`). Console has no config file — its settings are gsettings keys.
-13. If `claude` is installed, merge a `SessionStart` hook running
-    `tmux-claude-session record` into `~/.claude/settings.json` (needs `jq`;
-    the rest of the file is left as is).
+13. If `claude` is installed, merge `tmux-claude-session record` and
+    `tmux-agent-status claude ...` lifecycle hooks into `~/.claude/settings.json`;
+    if `agy` is installed, merge `tmux-agent-status agy ...` hooks into
+    `~/.gemini/config/hooks.json` (both need `jq`; existing settings and other
+    hooks are left as is).
 14. Clone [Vundle](https://github.com/VundleVim/Vundle.vim) into `~/.vim/bundle/Vundle.vim`.
 15. Clone [tpm](https://github.com/tmux-plugins/tpm) into `~/.tmux/plugins/tpm` and
     install the tmux plugins listed in `tmux.conf`, reloading a running tmux server.
@@ -115,6 +119,29 @@ cd ~/dotfiles
   later paste then fails (`No compatible transfer format found` in GTK apps), so
   without the guard those keystrokes silently wipe the clipboard.
 - `prefix + r` reloads the config.
+- **Agent status colours (`claude` and `agy`).** `tmux-agent-status` stamps each
+  agent pane with `@agent-state` (`working`, `done`, or `ask` when blocked on a
+  question, permission dialog, or error stop):
+  - **Per-pane top border (`pane-border-status top`):** shows `<dir>:<cmd>` plus
+    a coloured state pill (`working` in violet, `done` in green, `needs input` in
+    red) and colours unfocused borders to match; the focused split keeps the
+    active yellow outline (`@tab-current-bg`) unless it is blocked in `ask`
+    (red). Colours are taken from the 256-colour cube with contrast tuned for
+    both `console-night` and `console-day`.
+  - **Window tabs:** roll up all splits in a window (`ask` > `done` > `working`),
+    colouring unselected tabs coral-red (`ask`), green (`done`), or violet
+    (`working`). The current tab keeps `@tab-current-bg` on its name and
+    colours its `#I` index badge by state (red on `ask`, green on `done`,
+    violet on `working`).
+  - **Shared-server, subagent & confirmation-prompt support:** `claude` hooks
+    verify PID ownership so nested `claude -p` tool calls don't clobber the
+    pane; `agy` hooks resolve `conversationId` via `/proc/<pid>/fd/*`
+    `presence/<id>.lock` so shared-server `agy` sessions target the right pane
+    and background subagents are ignored. Because `agy` has no lifecycle hook
+    for mid-turn tool approval dialogs (`Run this command?`, `Allow access
+    to...`), `status-right` also runs `tmux-agent-status sync` every 2s while a
+    client is attached to detect active confirmation prompts directly on `agy`
+    and `claude` panes (including sessions started before hooks were installed).
 - Plugins: `tmux-sensible`, `tmux-resurrect`, `tmux-continuum` (auto restore of
   sessions, panes, and shell history), `tmux-colors-solarized` (dark).
 - Restore brings back `btop`, `claude` and `agy` too, each claude pane with its own

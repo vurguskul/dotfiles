@@ -1,0 +1,209 @@
+#!/bin/sh
+# Tracks the live turn state of every claude and agy pane on the pane option
+# @agent-state, which tmux.conf turns into pane-border and window-tab colours:
+#
+#   ask      blocked mid-turn on the user (question dialog, plan approval,
+#            permission prompt) or stopped on an error / invocation limit
+#   working  turn in progress (including an agy turn waiting on background work)
+#   done     turn finished cleanly; waiting for the next prompt
+#   (unset)  fresh session, exited session, or non-agent pane
+#
+# Entry points:
+#   tmux-agent-status claude start|working|ask|done|clear
+#       Claude Code lifecycle hook. Targets $TMUX_PANE only when the calling
+#       claude owns that pane's shell, so a nested `claude -p` run inside a
+#       tool cannot overwrite the outer pane's state. Prints nothing on stdout:
+#       Claude Code injects SessionStart / UserPromptSubmit stdout into context.
+#
+#   tmux-agent-status agy working|ask|done|clear|stop
+#       Antigravity CLI lifecycle hook (~/.gemini/config/hooks.json). agy talks
+#       to a shared local server whose own $TMUX_PANE (if any) belongs to
+#       whichever terminal started the server first, and subagent turns fire
+#       hooks under their own conversationId while the main pane is still
+#       working. Instead of trusting $TMUX_PANE, the target pane is found by
+#       matching conversationId against the presence/<id>.lock open in each
+#       pane-owning agy client. Always prints `{}` on stdout (protojson).
+
+#   tmux-agent-status sync
+#       Polled asynchronously by tmux's status-right (#() every status-interval
+#       while a client is attached; prints nothing). Inspects the bottom lines
+#       of live agy / claude panes so mid-turn tool confirmation dialogs ("Run
+#       this command?", "Allow access to...", "Do you want to...") flip the
+#       pane to `ask` automatically - agy has no Notification hook for tool
+#       approvals and its OSC 9 sequences do not ring tmux's pane-bell - and
+#       already-open sessions are picked up without a restart.
+
+set_pane_state() {
+    tmux set -pu -t "$1" @agent-screen-ask >/dev/null 2>&1
+    case "$2" in
+    clear) tmux set -pu -t "$1" @agent-state >/dev/null 2>&1 ;;
+    *)     tmux set -p  -t "$1" @agent-state "$2" >/dev/null 2>&1 ;;
+    esac
+}
+
+case "$1" in
+claude)
+    case "$2" in
+    start)
+        # Context compaction fires SessionStart mid-turn with source="compact";
+        # leave the running state alone there and clear on startup/resume/clear.
+        src=$(sed -n 's/.*"source" *: *"\([^"]*\)".*/\1/p' | head -n 1)
+        [ "$src" = compact ] && exit 0
+        state=clear
+        ;;
+    working|ask|done|clear)
+        cat >/dev/null 2>&1
+        state=$2
+        ;;
+    *)
+        cat >/dev/null 2>&1
+        exit 0
+        ;;
+    esac
+
+    [ -n "$TMUX_PANE" ] || exit 0
+    command -v tmux >/dev/null 2>&1 || exit 0
+
+    # Step past an intermediate `sh` when /bin/sh -c (e.g. dash/ash) forks
+    # instead of exec-ing, then require claude to be the pane process or its
+    # direct child so a `claude -p` tool subprocess cannot hijack the pane.
+    claude_pid=${CLAUDE_PID:-$PPID}
+    [ "$(ps -o comm= -p "$claude_pid" 2>/dev/null | tr -d ' ')" = sh ] &&
+        claude_pid=$(ps -o ppid= -p "$claude_pid" 2>/dev/null | tr -d ' ')
+    pane_pid=$(tmux display -p -t "$TMUX_PANE" '#{pane_pid}' 2>/dev/null) || exit 0
+    parent=$(ps -o ppid= -p "$claude_pid" 2>/dev/null | tr -d ' ')
+    [ "$claude_pid" = "$pane_pid" ] || [ "$parent" = "$pane_pid" ] || exit 0
+
+    set_pane_state "$TMUX_PANE" "$state"
+    exit 0
+    ;;
+agy)
+    # Every agy hook response is parsed strictly as protojson on stdout; `{}`
+    # is valid for SessionStart, PreInvocation, PreToolUse, PostToolUse and Stop.
+    trap 'printf "{}\n"' EXIT
+    input=$(cat)
+
+    command -v tmux >/dev/null 2>&1 || exit 0
+    id=$(printf '%s\n' "$input" | sed -n 's/.*"conversationId" *: *"\([^"]*\)".*/\1/p' | head -n 1)
+    [ -n "$id" ] || exit 0
+
+    case "$2" in
+    working|ask|done|clear)
+        state=$2
+        ;;
+    stop)
+        # NO_TOOL_CALL with fullyIdle=false means the model yielded to wait for
+        # a background task or subagent wakeup rather than the user: keep it
+        # working until the turn is actually idle. Errors and budget/step caps
+        # flag ask so an unattended failure gets noticed.
+        reason=$(printf '%s\n' "$input" | sed -n 's/.*"terminationReason" *: *"\([^"]*\)".*/\1/p' | head -n 1)
+        idle=$(printf '%s\n' "$input" | sed -n 's/.*"fullyIdle" *: *\([a-z]*\).*/\1/p' | head -n 1)
+        case "$reason" in
+        ERROR|MAX_INVOCATIONS|MAX_FORCED_INVOCATIONS|MAX_TOKEN_BUDGET_EXCEEDED)
+            state=ask
+            ;;
+        NO_TOOL_CALL)
+            if [ "$idle" = false ]; then state=working; else state='done'; fi
+            ;;
+        *)
+            state='done'
+            ;;
+        esac
+        ;;
+    *)
+        exit 0
+        ;;
+    esac
+
+    agy_has_lock() {
+        if [ -d /proc ]; then
+            for fd in /proc/"$1"/fd/*; do
+                target=$(readlink "$fd" 2>/dev/null) || continue
+                case $target in
+                */presence/"$2".lock) return 0 ;;
+                esac
+            done
+            return 1
+        fi
+        command -v lsof >/dev/null 2>&1 &&
+            lsof -a -p "$1" -Fn 2>/dev/null | grep -q "/presence/$2\\.lock$"
+    }
+
+    panes=$(tmux list-panes -a -F '#{pane_id} #{pane_pid}' 2>/dev/null) || exit 0
+    [ -n "$panes" ] || exit 0
+    procs=$(ps -eo pid=,ppid=,comm= 2>/dev/null) || exit 0
+
+    printf '%s\n' "$panes" | while read -r pane_id pane_pid; do
+        [ -n "$pane_id" ] || continue
+        for agy_pid in $(printf '%s\n' "$procs" |
+            awk -v pp="$pane_pid" '($3 == "agy" || $3 ~ /\/agy$/) && ($1 == pp || $2 == pp) { print $1 }'); do
+            if agy_has_lock "$agy_pid" "$id"; then
+                set_pane_state "$pane_id" "$state"
+                break
+            fi
+        done
+    done
+    exit 0
+    ;;
+sync)
+    command -v tmux >/dev/null 2>&1 || exit 0
+    tab=$(printf '\t')
+    panes=$(tmux list-panes -a -F "#{pane_id}${tab}#{pane_current_command}${tab}#{@agent-state}${tab}#{@agent-screen-ask}" 2>/dev/null) || exit 0
+    [ -n "$panes" ] || exit 0
+
+    printf '%s\n' "$panes" | while IFS=$tab read -r pane_id cmd cur screen_ask; do
+        case "$cmd" in
+        agy|claude) ;;
+        *) continue ;;
+        esac
+
+        screen=$(tmux capture-pane -p -t "$pane_id" 2>/dev/null) || continue
+        detected=$(printf '%s\n' "$screen" | awk '
+            NF { line[++n] = $0 }
+            END {
+                footer = 0; prompt = 0; busy = 0
+                start3 = (n > 3 ? n - 2 : 1)
+                for (i = start3; i <= n; i++) {
+                    if (line[i] ~ /\(.*esc to (cancel|interrupt)\)/ ||
+                        line[i] ~ /Press esc to interrupt/)
+                        busy = 1
+                    if (line[i] ~ /^[[:space:]]*[Ee]sc to cancel[[:space:]]*$/ ||
+                        line[i] ~ /Navigate.*(Amend|tab|enter|cancel)/ ||
+                        line[i] ~ /Enter to select/)
+                        footer = 1
+                }
+                start18 = (n > 18 ? n - 17 : 1)
+                for (i = start18; i <= n; i++) {
+                    if (line[i] ~ /^Requesting permission for:/ ||
+                        line[i] ~ /^(Run this command|Allow [A-Za-z0-9 _\/-]+|Do you (want|trust) [^\?]+)\?[[:space:]]*$/ ||
+                        line[i] ~ /^([[:space:]>]|❯)*1\. (Yes|Allow)([, ]|$)/)
+                        prompt = 1
+                }
+                if (busy)                print "working"
+                else if (footer && prompt) print "ask"
+            }
+        ')
+
+        if [ "$detected" = ask ]; then
+            if [ "$cur" != ask ] || [ "$screen_ask" != 1 ]; then
+                tmux set -p -t "$pane_id" @agent-state ask >/dev/null 2>&1
+                tmux set -p -t "$pane_id" @agent-screen-ask 1 >/dev/null 2>&1
+            fi
+        elif [ "$screen_ask" = 1 ]; then
+            tmux set -pu -t "$pane_id" @agent-screen-ask >/dev/null 2>&1
+            if [ "$detected" = working ]; then
+                tmux set -p -t "$pane_id" @agent-state working >/dev/null 2>&1
+            elif [ "$cur" = ask ]; then
+                tmux set -p -t "$pane_id" @agent-state 'done' >/dev/null 2>&1
+            fi
+        elif [ -z "$cur" ] && [ "$detected" = working ]; then
+            tmux set -p -t "$pane_id" @agent-state working >/dev/null 2>&1
+        fi
+    done
+    exit 0
+    ;;
+*)
+    echo "usage: $0 claude <start|working|ask|done|clear> | agy <working|ask|done|clear|stop> | sync" >&2
+    exit 2
+    ;;
+esac
