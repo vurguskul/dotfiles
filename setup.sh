@@ -246,15 +246,16 @@ fi
 
 # tmux-resurrect resumes each claude pane's own conversation only if claude
 # tells the pane which one that is (see tmux-claude-session), and
-# tmux-agent-status colours claude and agy panes/tabs by turn state. Both JSON
-# files hold other user settings/hooks, so merge our entries in idempotently
-# rather than linking a file over them.
+# tmux-agent-status colours claude and agy panes/tabs by turn state and stamps
+# a 1-2 word session topic onto claude, agy and hermes tabs. Both JSON files
+# hold other user settings/hooks, so merge our entries in idempotently rather
+# than linking a file over them.
 CLAUDE_SETTINGS=~/.claude/settings.json
 CLAUDE_HOOK="$HOME/.local/bin/tmux-claude-session record"
 AGENT_STATUS_HOOK="$HOME/.local/bin/tmux-agent-status"
 if command -v claude >/dev/null 2>&1; then
     if command -v jq >/dev/null 2>&1; then
-        echo "Installing Claude Code hooks (tmux-resurrect + pane status)..."
+        echo "Installing Claude Code hooks (tmux-resurrect + pane status/topic)..."
         mkdir -p ~/.claude
         [ -f "$CLAUDE_SETTINGS" ] || echo '{}' >"$CLAUDE_SETTINGS"
         tmp=$(mktemp "$CLAUDE_SETTINGS.XXXXXX")
@@ -285,7 +286,7 @@ fi
 AGY_HOOKS=~/.gemini/config/hooks.json
 if command -v agy >/dev/null 2>&1; then
     if command -v jq >/dev/null 2>&1; then
-        echo "Installing Antigravity CLI hooks for tmux pane status..."
+        echo "Installing Antigravity CLI hooks for tmux pane status/topic..."
         mkdir -p ~/.gemini/config
         [ -f "$AGY_HOOKS" ] || echo '{}' >"$AGY_HOOKS"
         tmp=$(mktemp "$AGY_HOOKS.XXXXXX")

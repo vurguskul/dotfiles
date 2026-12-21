@@ -12,7 +12,7 @@ Personal dotfiles for a terminal-centric development setup: **tmux**, **Vim**, a
 | `zshrc`         | zsh configuration, loads oh-my-zsh |
 | `dotfiles.zsh-theme` | Custom oh-my-zsh prompt theme (user@host, time, path, git branch) |
 | `clipboard-copy` | Helper tmux pipes copied text to; picks a clipboard backend and drops empty input |
-| `tmux-agent-status` | Claude Code + Antigravity CLI (`agy`) lifecycle hook that tracks each pane's turn state (`working`, `done`, `ask`) for tmux pane-border and tab colours |
+| `tmux-agent-status` | Claude Code, Antigravity CLI (`agy`), and Hermes Agent helper + lifecycle hook that tracks turn state (`working`, `done`, `ask`) for pane/tab colours and stamps a 1–2 word session topic onto tmux tabs |
 | `tmux-claude-session` | Claude Code hook + tmux-resurrect hook that bring each claude and agy pane back to its own conversation |
 | `tmux-resurrect-restore` | Runs tmux-resurrect's restore one at a time, so two overlapping restores can't split windows twice |
 | `gtk4.css`      | GTK 4 user stylesheet; hides the GNOME Console window header bar |
@@ -119,10 +119,22 @@ cd ~/dotfiles
   later paste then fails (`No compatible transfer format found` in GTK apps), so
   without the guard those keystrokes silently wipe the clipboard.
 - `prefix + r` reloads the config.
-- **Agent status colours (`claude` and `agy`).** `tmux-agent-status` stamps each
-  agent pane with `@agent-state` (`working`, `done`, or `ask` when blocked on a
-  question, permission dialog, or error stop):
-  - **Per-pane top border (`pane-border-status top`):** shows `<dir>:<cmd>` plus
+- **Agent status colours and 1–2 word session tab names (`claude`, `agy`, and `hermes`).**
+  `tmux-agent-status` tracks live agent sessions on each pane:
+  - **1–2 word session tab names (`@agent-topic`):** once a new `claude`, `agy`,
+    or `hermes` chat receives its first substantive message (skipping config
+    slash commands and bare greetings), a detached background worker summarizes
+    the opening prompt into 1–2 lowercase words (`flash_lite` for `agy` with
+    automatic ephemeral-conversation cleanup, `haiku --no-session-persistence`
+    for `claude`, and local-only title condensation for Hermes's `private`
+    profile) and replaces `:<cmd>` with `:<topic>` (e.g. `dotfiles:tmux tabs`,
+    or `network-i:tmux tabs` on inactive tabs). Topics are cached per session
+    ID under `~/.cache/tmux-agent-status/topics/` so `--resume`, `--continue`,
+    `--conversation`, `/resume`, and `tmux-resurrect` restore them immediately,
+    `/new` and `/clear` reset them, and exiting back to the shell reverts the
+    tab to `<dir>:zsh`.
+  - **Per-pane top border (`pane-border-status top`):** shows `<dir>:<topic>`
+    (or `<dir>:<cmd>` before the first prompt) plus
     a coloured state pill (`working` in violet, `done` in green, `needs input` in
     red) and colours unfocused borders to match; the focused split keeps the
     active yellow outline (`@tab-current-bg`) unless it is blocked in `ask`
@@ -132,16 +144,20 @@ cd ~/dotfiles
     colouring unselected tabs coral-red (`ask`), green (`done`), or violet
     (`working`). The current tab keeps `@tab-current-bg` on its name and
     colours its `#I` index badge by state (red on `ask`, green on `done`,
-    violet on `working`).
-  - **Shared-server, subagent & confirmation-prompt support:** `claude` hooks
-    verify PID ownership so nested `claude -p` tool calls don't clobber the
-    pane; `agy` hooks resolve `conversationId` via `/proc/<pid>/fd/*`
+    violet on `working`). When focus sits on an idle shell split beside a chat
+    pane, the tab keeps that chat split's `<dir>:<topic>`.
+  - **Shared-server, sandbox, subagent & confirmation-prompt support:** `claude`
+    hooks verify PID ownership so nested `claude -p` tool calls don't clobber
+    the pane; `agy` hooks resolve `conversationId` via `/proc/<pid>/fd/*`
     `presence/<id>.lock` so shared-server `agy` sessions target the right pane
-    and background subagents are ignored. Because `agy` has no lifecycle hook
-    for mid-turn tool approval dialogs (`Run this command?`, `Allow access
-    to...`), `status-right` also runs `tmux-agent-status sync` every 2s while a
-    client is attached to detect active confirmation prompts directly on `agy`
-    and `claude` panes (including sessions started before hooks were installed).
+    and background subagents are ignored; `hermes` panes (classic CLI
+    `terminal-sessions` PTY breadcrumbs and `--tui` active-session files, inside
+    `infra hermes`'s bubblewrap sandbox or directly on the host) are matched to
+    their profile's `state.db` on the host by `tmux-agent-status sync`. Because
+    `agy` has no lifecycle hook for mid-turn tool approval dialogs (`Run this
+    command?`, `Allow access to...`), `status-right` runs `tmux-agent-status
+    sync` every 2s while a client is attached to detect active confirmation
+    prompts and sync conversation switches.
 - Plugins: `tmux-sensible`, `tmux-resurrect`, `tmux-continuum` (auto restore of
   sessions, panes, and shell history), `tmux-colors-solarized` (dark).
 - Restore brings back `btop`, `claude` and `agy` too, each claude pane with its own
